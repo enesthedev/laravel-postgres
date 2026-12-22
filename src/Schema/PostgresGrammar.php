@@ -30,7 +30,7 @@ class PostgresGrammar extends BasePostgresGrammar
     protected function getDefaultValue($value)
     {
         // UUID generator calls are passed to PostgreSQL as written instead of quoted.
-        if (is_string($value) && preg_match('/^(uuid_generate_v\w+|gen_random_uuid|uuidv[47])\(.*\)$/', $value)) {
+        if (is_string($value) && preg_match('/^(\w+\.)?(uuid_generate_v\w+|gen_random_uuid|uuidv[47])\([^;]*\)\z/i', $value)) {
             return $value;
         }
 

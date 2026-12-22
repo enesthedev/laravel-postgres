@@ -5,6 +5,7 @@ namespace Enes\LaravelPostgres\Schema;
 use Illuminate\Database\Schema\Blueprint as BaseBlueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
 use Illuminate\Support\Fluent;
+use LogicException;
 
 class Blueprint extends BaseBlueprint
 {
@@ -13,6 +14,10 @@ class Blueprint extends BaseBlueprint
 
     public function inherits(string $table): void
     {
+        if (! $this->creating()) {
+            throw new LogicException('inherits() is only supported when creating a table.');
+        }
+
         $this->inherits = $table;
     }
 

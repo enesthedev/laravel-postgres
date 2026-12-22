@@ -132,6 +132,58 @@ it('passes uuid generators through as defaults and quotes everything else', func
         ->and(DB::table('places')->value('label'))->toBe("it's uuid_generate_v4()");
 })->with(['uuid_generate_v4()', 'uuid_generate_v1mc()', 'gen_random_uuid()']);
 
+it('recognises only complete uuid generator calls', function (string $default, string $sql) {
+    $blueprint = new Blueprint(DB::connection(), 'places', fn (Blueprint $table) => $table->string('col')->default($default));
+
+    expect($blueprint->toSql()[0])->toEndWith("default {$sql}");
+})->with([
+    ['uuidv4()', 'uuidv4()'],
+    ['uuidv7()', 'uuidv7()'],
+    ['public.GEN_RANDOM_UUID()', 'public.GEN_RANDOM_UUID()'],
+    ['uuid_generate_v5(uuid_ns_url(), \'a\')', 'uuid_generate_v5(uuid_ns_url(), \'a\')'],
+    ['uuid_generate_v4', "'uuid_generate_v4'"],
+    ['gen_random_uuid(); select now()', "'gen_random_uuid(); select now()'"],
+    ["gen_random_uuid()\n", "'gen_random_uuid()\n'"],
+]);
+
+it('supports schema-qualified tables', function () {
+    DB::statement('drop schema if exists other cascade');
+    DB::statement('create schema other');
+
+    Schema::create('other.places', fn (Blueprint $table) => $table->jsonb('tags')->gin());
+    Schema::create('other.cities', fn (Blueprint $table) => $table->inherits('other.places'));
+
+    expect(Schema::getColumnListing('other.cities'))->toBe(['tags'])
+        ->and(collect(Schema::getIndexes('other.places'))->pluck('type')->all())->toBe(['gin']);
+
+    DB::statement('drop schema other cascade');
+});
+
+it('indexes with an operator class', function () {
+    Schema::create('places', function (Blueprint $table) {
+        $table->jsonb('tags');
+        $table->gin([DB::raw('tags jsonb_path_ops')], 'tags_path');
+    });
+
+    expect(DB::table('pg_indexes')->where('indexname', 'tags_path')->value('indexdef'))->toContain('gin (tags jsonb_path_ops)');
+});
+
+it('rejects inherits() on an existing table', function () {
+    Schema::create('places', fn (Blueprint $table) => $table->id());
+    Schema::table('places', fn (Blueprint $table) => $table->inherits('other'));
+})->throws(LogicException::class);
+
+it('keeps a blueprint bound in the container', function () {
+    app()->bind(BaseBlueprint::class);
+    $class = null;
+    Schema::create('places', function (BaseBlueprint $table) use (&$class) {
+        $class = $table::class;
+        $table->id();
+    });
+
+    expect($class)->toBe(BaseBlueprint::class);
+});
+
 it('keeps a custom blueprint resolver', function () {
     $schema = DB::connection()->getSchemaBuilder();
     $used = false;

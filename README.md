@@ -34,7 +34,7 @@ Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that kno
 | Laravel | 12 or 13 |
 | PostgreSQL | Any version your Laravel version supports |
 
-`hstore` columns need `create extension hstore`, and `uuid_generate_v4()` needs `create extension "uuid-ossp"`.
+`hstore` columns need `create extension hstore`, and `uuid_generate_v4()` needs `create extension "uuid-ossp"`. `gen_random_uuid()` needs PostgreSQL 13, `uuidv7()` needs PostgreSQL 18.
 
 ## Installation
 
@@ -42,7 +42,7 @@ Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that kno
 composer require enesthedev/laravel-postgres
 ```
 
-The service provider is discovered automatically and applies to every connection that uses the `pgsql` driver. There is nothing to configure.
+The service provider is discovered automatically and applies to every connection that uses the `pgsql` driver. There is nothing to configure. It cannot be combined with another package that replaces the `pgsql` connection: the one registered last wins.
 
 ## Usage
 
@@ -85,6 +85,14 @@ Schema::create('places', function (Blueprint $table) {
 | `tstzrange($column)` | `tstzrange` |
 | `tsvector($column)` | `tsvector` |
 
+UUID generator calls (`uuid_generate_v*()`, `gen_random_uuid()`, `uuidv4()`, `uuidv7()`) work as string defaults. Use `DB::raw()` for any other SQL expression.
+
+PostgreSQL cannot cast every type automatically. When you change an existing column, say how to convert it:
+
+```php
+$table->money('amount')->using('amount::money')->change();
+```
+
 ### Indexes
 
 ```php
@@ -93,6 +101,12 @@ $table->gist(['area'], 'places_area_gist');
 
 $table->dropGin(['tags']);                   // by column
 $table->dropGist('places_area_gist');        // by name
+```
+
+For an operator class or an expression, pass `DB::raw()` and name the index yourself:
+
+```php
+$table->gin([DB::raw('name gin_trgm_ops')], 'places_name_trgm');  // needs the pg_trgm extension
 ```
 
 ### Table inheritance
@@ -104,7 +118,7 @@ Schema::create('cities', function (Blueprint $table) {
 });
 ```
 
-The connection's table prefix is applied to the parent table. PostgreSQL does not inherit indexes, primary keys or foreign keys, so declare them on the child table as well.
+`inherits()` works in `Schema::create()` only. The connection's table prefix is applied to the parent table. PostgreSQL does not inherit indexes, primary keys or foreign keys, so declare them on the child table as well.
 
 ### UUID primary keys in Eloquent
 

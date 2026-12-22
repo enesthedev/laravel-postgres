@@ -24,6 +24,7 @@ The first version whose features take effect: in 1.x the service provider return
 ### Fixed
 
 - The service provider never registered the driver, and the connection referenced classes that did not exist.
+- Only complete UUID generator calls are passed through as defaults. Anything else that starts with `uuid_generate_v` is quoted.
 - A column with `->gin()` or `->gist()` can carry another index modifier too.
 
 ### Removed
