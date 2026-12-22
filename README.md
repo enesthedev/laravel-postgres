@@ -42,7 +42,7 @@ Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that kno
 composer require enesthedev/laravel-postgres
 ```
 
-The service provider is discovered automatically and applies to every connection that uses the `pgsql` driver. There is nothing to configure. It cannot be combined with another package that replaces the `pgsql` connection: the one registered last wins.
+The service provider is discovered automatically and applies to every connection that uses the `pgsql` driver. There is nothing to configure. It cannot be combined with another package that replaces the `pgsql` connection: the one registered last wins. If your app sets its own blueprint (`Schema::blueprintResolver()` or a container binding), it must extend `Enes\LaravelPostgres\Schema\Blueprint`.
 
 ## Usage
 
