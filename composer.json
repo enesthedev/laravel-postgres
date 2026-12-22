@@ -1,9 +1,22 @@
 {
     "name": "enesthedev/laravel-postgres",
-    "description": "An extended PostgreSQL driver with support for some aditional PostgreSQL data types: hstore, uuid, jsonb.",
+    "description": "PostgreSQL column types, GIN/GiST indexes and table inheritance for Laravel 12/13 migrations: hstore, ranges, geometric types, money, cidr.",
     "keywords": [
         "laravel",
-        "laravel-postgres"
+        "postgres",
+        "postgresql",
+        "pgsql",
+        "migrations",
+        "schema",
+        "blueprint",
+        "hstore",
+        "daterange",
+        "tstzrange",
+        "gin-index",
+        "gist-index",
+        "table-inheritance",
+        "laravel-12",
+        "laravel-13"
     ],
     "homepage": "https://github.com/enesthedev/laravel-postgres",
     "license": "MIT",
@@ -14,24 +27,43 @@
             "role": "Developer"
         }
     ],
+    "funding": [
+        {
+            "type": "github",
+            "url": "https://github.com/sponsors/enesthedev"
+        }
+    ],
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "ext-pdo": "*",
-        "doctrine/dbal": "3.9",
-        "illuminate/contracts": "^10.0||^11.0",
-        "illuminate/database": "10.*",
-        "ramsey/uuid": "^4.7",
-        "spatie/laravel-package-tools": "^1.16"
+        "illuminate/database": "^12.0||^13.0",
+        "illuminate/support": "^12.0||^13.0"
     },
     "require-dev": {
-        "laravel/pint": "^1.14"
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.14",
+        "nunomaduro/collision": "^8.9",
+        "orchestra/testbench": "^10.0||^11.0",
+        "pestphp/pest": "^4.0||^5.0",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan-deprecation-rules": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0"
     },
     "autoload": {
         "psr-4": {
             "Enes\\LaravelPostgres\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Enes\\LaravelPostgres\\Tests\\": "tests/"
+        }
+    },
     "scripts": {
+        "post-autoload-dump": "@composer run prepare",
+        "prepare": "@php vendor/bin/testbench package:discover --ansi",
+        "analyse": "vendor/bin/phpstan analyse --memory-limit=512M",
+        "test": "vendor/bin/pest",
         "format": "vendor/bin/pint"
     },
     "config": {
@@ -45,12 +77,7 @@
         "laravel": {
             "providers": [
                 "Enes\\LaravelPostgres\\LaravelPostgresServiceProvider"
-            ],
-            "aliases": {
-                "LaravelPostgres": "Enes\\LaravelPostgres\\Facades\\LaravelPostgres"
-            }
+            ]
         }
-    },
-    "minimum-stability": "dev",
-    "prefer-stable": true
+    }
 }

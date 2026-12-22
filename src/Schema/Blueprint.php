@@ -2,128 +2,183 @@
 
 namespace Enes\LaravelPostgres\Schema;
 
-class Blueprint extends \Illuminate\Database\Schema\Blueprint
-{
-    public string $inherits;
+use Illuminate\Database\Schema\Blueprint as BaseBlueprint;
+use Illuminate\Database\Schema\ColumnDefinition;
+use Illuminate\Support\Fluent;
+use LogicException;
 
-    public function box(string $column): Fluent
+class Blueprint extends BaseBlueprint
+{
+    /** The parent table, for PostgreSQL table inheritance. */
+    public ?string $inherits = null;
+
+    public function inherits(string $table): void
+    {
+        if (! $this->creating()) {
+            throw new LogicException('inherits() is only supported when creating a table.');
+        }
+
+        $this->inherits = $table;
+    }
+
+    /**
+     * @param  string|list<string>  $columns
+     * @return Fluent<string, mixed>
+     */
+    public function gin(array|string $columns, ?string $name = null): Fluent
+    {
+        return $this->index($columns, $name ?? $this->createIndexName('gin', (array) $columns), 'gin');
+    }
+
+    /**
+     * @param  string|list<string>  $columns
+     * @return Fluent<string, mixed>
+     */
+    public function gist(array|string $columns, ?string $name = null): Fluent
+    {
+        return $this->index($columns, $name ?? $this->createIndexName('gist', (array) $columns), 'gist');
+    }
+
+    /**
+     * Drop a GIN index by name, or by the columns it was created on.
+     *
+     * @param  string|list<string>  $index
+     * @return Fluent<string, mixed>
+     */
+    public function dropGin(array|string $index): Fluent
+    {
+        return $this->dropIndexCommand('dropIndex', 'gin', $index);
+    }
+
+    /**
+     * Drop a GiST index by name, or by the columns it was created on.
+     *
+     * @param  string|list<string>  $index
+     * @return Fluent<string, mixed>
+     */
+    public function dropGist(array|string $index): Fluent
+    {
+        return $this->dropIndexCommand('dropIndex', 'gist', $index);
+    }
+
+    public function box(string $column): ColumnDefinition
     {
         return $this->addColumn('box', $column);
     }
 
-    public function character(string $column, int $length = 255): Fluent
+    public function character(string $column, int $length = 255): ColumnDefinition
     {
-        return $this->addColumn('character', $column, compact('length'));
+        return $this->addColumn('character', $column, ['length' => $length]);
     }
 
-    public function circle(string $column): Fluent
+    public function circle(string $column): ColumnDefinition
     {
         return $this->addColumn('circle', $column);
     }
 
-    public function daterange(string $column): Fluent
+    public function daterange(string $column): ColumnDefinition
     {
         return $this->addColumn('daterange', $column);
     }
 
-    public function gin(array|string $columns, ?string $name = null): Fluent
-    {
-        return $this->indexCommand('gin', $columns, $name);
-    }
-
-    public function gist(array|string $columns, ?string $name = null): Fluent
-    {
-        return $this->indexCommand('gist', $columns, $name);
-    }
-
-    public function hstore(string $column): Fluent
+    public function hstore(string $column): ColumnDefinition
     {
         return $this->addColumn('hstore', $column);
     }
 
-    public function inherits(string $table): void
-    {
-        $this->inherits = $table;
-    }
-
-    public function int4range(string $column): Fluent
+    public function int4range(string $column): ColumnDefinition
     {
         return $this->addColumn('int4range', $column);
     }
 
-    public function int8range(string $column): Fluent
+    public function int8range(string $column): ColumnDefinition
     {
         return $this->addColumn('int8range', $column);
     }
 
-    public function line(string $column): Fluent
+    public function line(string $column): ColumnDefinition
     {
         return $this->addColumn('line', $column);
     }
 
-    public function lineSegment(string $column): Fluent
+    public function lineSegment(string $column): ColumnDefinition
     {
         return $this->addColumn('lineSegment', $column);
     }
 
-    public function money(string $column): Fluent
+    public function money(string $column): ColumnDefinition
     {
         return $this->addColumn('money', $column);
     }
 
-    public function netmask(string $column): Fluent
+    public function netmask(string $column): ColumnDefinition
     {
         return $this->addColumn('netmask', $column);
     }
 
-    public function numrange(string $column): Fluent
+    public function numrange(string $column): ColumnDefinition
     {
         return $this->addColumn('numrange', $column);
     }
 
-    public function path(string $column): Fluent
+    public function path(string $column): ColumnDefinition
     {
         return $this->addColumn('path', $column);
     }
 
-    public function tsrange(string $column): Fluent
+    public function point(string $column): ColumnDefinition
+    {
+        return $this->addColumn('point', $column);
+    }
+
+    public function polygon(string $column): ColumnDefinition
+    {
+        return $this->addColumn('polygon', $column);
+    }
+
+    public function tsrange(string $column): ColumnDefinition
     {
         return $this->addColumn('tsrange', $column);
     }
 
-    public function tstzrange(string $column): Fluent
+    public function tstzrange(string $column): ColumnDefinition
     {
         return $this->addColumn('tstzrange', $column);
     }
 
-    public function tsvector(string $column): Fluent
+    /**
+     * Untyped to stay compatible with the method newer Laravel versions ship.
+     *
+     * @param  string  $column
+     * @return ColumnDefinition
+     */
+    public function tsvector($column)
     {
         return $this->addColumn('tsvector', $column);
     }
 
-    protected function addFluentIndexes(): void
+    /**
+     * Turn the ->gin() and ->gist() column modifiers into index commands.
+     *
+     * @return void
+     */
+    protected function addFluentIndexes()
     {
         foreach ($this->columns as $column) {
-            foreach (['primary', 'unique', 'index', 'gin', 'gist'] as $index) {
+            foreach (['gin', 'gist'] as $index) {
+                $value = $column->get($index);
 
-                // If the index has been specified on the given column, but is simply
-                // equal to "true" (boolean), no name has been specified for this
-                // index, so we will simply call the index methods without one.
-                if ($column->get($index) === true) {
-                    $this->{$index}($column->get('name'));
-
-                    continue 2;
+                if ($value === false && $column->get('change')) {
+                    $this->{'drop'.ucfirst($index)}([$column->get('name')]);
+                } elseif ($value) {
+                    $this->{$index}($column->get('name'), $value === true ? null : $value);
                 }
 
-                // If the index has been specified on the column and it is something
-                // other than boolean true, we will assume a name was provided on
-                // the index specification, and pass in the name to the method.
-                if ($column->get($index) !== null) {
-                    $this->{$index}($column->get('name'), $column->get($index));
-
-                    continue 2;
-                }
+                // Cleared so that compiling the blueprint twice adds the index once.
+                $column->offsetSet($index, null);
             }
         }
+
+        parent::addFluentIndexes();
     }
 }

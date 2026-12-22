@@ -17,24 +17,24 @@
   <a href="#license">License</a>
 </p>
 
-Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that knows more PostgreSQL data types, such as `hstore`, `uuid`, `jsonb`, ranges and geometric types. It builds on the work of the Bosnadev team and Breki Tomasson. Their package is no longer maintained, so this one was made compatible with newer Laravel versions.
+Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that knows more PostgreSQL column types, such as `hstore`, `money`, `cidr`, ranges and geometric types. It builds on the work of the Bosnadev team and Breki Tomasson, whose package is no longer maintained.
 
 ## Features
 
-- **Extra column types** on the migration blueprint: `hstore`, `money`, `tsvector`, `character`, ranges and geometric types (full list below).
-- **GIN and GiST indexes** through `gin()` and `gist()`, also as fluent column modifiers (`->gin()`, `->gist()`).
-- **Table inheritance** with `$table->inherits('parent')`, which adds `INHERITS ("parent")` to `CREATE TABLE`.
-- **UUID defaults** like `uuid_generate_v4()` are passed to PostgreSQL as written.
-- **`UUIDTrait`** for Eloquent models that fills a UUID v4 primary key on create.
+- **Extra column types** on the migration blueprint: `hstore`, `money`, `cidr`, ranges and geometric types (full list below).
+- **GIN and GiST indexes** through `gin()` and `gist()`, also as column modifiers (`->gin()`, `->gist()`).
+- **Table inheritance** with `$table->inherits('parent')`.
+- **UUID generator defaults** such as `uuid_generate_v4()` and `gen_random_uuid()` are passed to PostgreSQL as written.
 
 ## Requirements
 
 | Dependency | Version |
 |---|---|
-| PHP | ^8.2, with `ext-pdo` |
-| Laravel (`illuminate/database`) | 10.x |
-| `doctrine/dbal` | 3.9 |
-| PostgreSQL | Any version with the types you use (`hstore` needs the `hstore` extension) |
+| PHP | 8.3 or newer, with `pdo_pgsql` |
+| Laravel | 12 or 13 |
+| PostgreSQL | Any version your Laravel version supports |
+
+`hstore` columns need `create extension hstore`, and `uuid_generate_v4()` needs `create extension "uuid-ossp"`. `gen_random_uuid()` needs PostgreSQL 13, `uuidv7()` needs PostgreSQL 18.
 
 ## Installation
 
@@ -42,21 +42,23 @@ Laravel Postgres extends Laravel's `pgsql` driver with a schema builder that kno
 composer require enesthedev/laravel-postgres
 ```
 
-The service provider and the `LaravelPostgres` facade alias are registered through Laravel package discovery.
+The service provider is discovered automatically and applies to every connection that uses the `pgsql` driver. There is nothing to configure. It cannot be combined with another package that replaces the `pgsql` connection: the one registered last wins. If your app sets its own blueprint (`Schema::blueprintResolver()` or a container binding), it must extend `Enes\LaravelPostgres\Schema\Blueprint`.
 
 ## Usage
+
+Type-hint the package's `Blueprint` in migrations so your editor knows the extra methods. Laravel's own `Illuminate\Database\Schema\Blueprint` type-hint works too.
 
 ### Column types
 
 ```php
+use Enes\LaravelPostgres\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-Schema::create('places', function ($table) {
-    $table->uuid('id')->primary();
+Schema::create('places', function (Blueprint $table) {
+    $table->uuid('id')->primary()->default('gen_random_uuid()');
     $table->hstore('attributes');
-    $table->jsonb('meta');
     $table->money('price');
-    $table->daterange('open_period');
+    $table->daterange('open_period')->gist();
     $table->circle('area');
     $table->tsvector('search')->gin();
 });
@@ -77,50 +79,68 @@ Schema::create('places', function ($table) {
 | `netmask($column)` | `cidr` |
 | `numrange($column)` | `numrange` |
 | `path($column)` | `path` |
+| `point($column)` | `point` |
+| `polygon($column)` | `polygon` |
 | `tsrange($column)` | `tsrange` |
 | `tstzrange($column)` | `tstzrange` |
 | `tsvector($column)` | `tsvector` |
 
+UUID generator calls (`uuid_generate_v*()`, `gen_random_uuid()`, `uuidv4()`, `uuidv7()`) work as string defaults. Use `DB::raw()` for any other SQL expression.
+
+PostgreSQL cannot cast every type automatically. When you change an existing column, say how to convert it:
+
+```php
+$table->money('amount')->using('amount::money')->change();
+```
+
 ### Indexes
 
 ```php
-$table->gin('tags');
+$table->gin('tags');                         // places_tags_gin
 $table->gist(['area'], 'places_area_gist');
+
+$table->dropGin(['tags']);                   // by column
+$table->dropGist('places_area_gist');        // by name
+```
+
+For an operator class or an expression, pass `DB::raw()` and name the index yourself:
+
+```php
+$table->gin([DB::raw('name gin_trgm_ops')], 'places_name_trgm');  // needs the pg_trgm extension
 ```
 
 ### Table inheritance
 
 ```php
-Schema::create('cities', function ($table) {
+Schema::create('cities', function (Blueprint $table) {
     $table->inherits('places');
     $table->integer('population');
 });
 ```
 
-### UUID primary keys
+`inherits()` works in `Schema::create()` only. The connection's table prefix is applied to the parent table. PostgreSQL does not inherit indexes, primary keys or foreign keys, so declare them on the child table as well.
 
-Use the trait on a model with a non-incrementing key. It sets a UUID v4 on create when the key is empty, and throws a `RuntimeException` if `$incrementing` is not `false`.
+### UUID primary keys in Eloquent
 
-```php
-use Enes\LaravelPostgres\Traits\UUIDTrait;
-use Illuminate\Database\Eloquent\Model;
+Use Laravel's own `HasUuids` (ordered) or `HasVersion4Uuids` trait on the model.
 
-class Place extends Model
-{
-    use UUIDTrait;
+## Upgrading from 1.x
 
-    public $incrementing = false;
+In 1.x the service provider returned before it registered the driver, so none of the features took effect. 2.0 is the first version where they work.
 
-    protected $keyType = 'string';
-}
-```
+- PHP 8.3 and Laravel 12 are the minimum.
+- `UUIDTrait` is removed. Use Laravel's `HasVersion4Uuids`.
+- The empty `LaravelPostgres` class and facade are removed.
+- `doctrine/dbal`, `ramsey/uuid` and `spatie/laravel-package-tools` are no longer installed by this package. Require them yourself if your app uses them.
 
 ## Development
 
-Code style uses [Laravel Pint](https://github.com/laravel/pint):
+The tests need a PostgreSQL server with an empty `laravel_postgres_test` database. **They drop every table in it.** Override the connection with `DB_HOST`, `DB_PORT`, `DB_USERNAME` and `DB_PASSWORD`.
 
 ```bash
 composer install
+composer test
+composer analyse
 composer format
 ```
 
