@@ -1,0 +1,108 @@
+name: run-tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - '**.php'
+      - '.github/workflows/run-tests.yml'
+      - 'phpunit.xml.dist'
+      - 'composer.json'
+      - 'composer.lock'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DB_PASSWORD: postgres
+    strategy:
+      fail-fast: true
+      matrix:
+        php: [8.5, 8.4, 8.3]
+        laravel: [13.*, 12.*]
+        stability: [prefer-lowest, prefer-stable]
+        include:
+          - laravel: 13.*
+            testbench: 11.*
+          - laravel: 12.*
+            testbench: 10.*
+
+    name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo, pdo_pgsql, pgsql, mbstring, intl
+          coverage: none
+
+      - name: Setup problem matchers
+        run: |
+          echo "::add-matcher::${{ runner.tool_cache }}/php.json"
+          echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
+
+      - name: Install dependencies
+        run: |
+          composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
+          composer update --${{ matrix.stability }} --prefer-dist --no-interaction
+
+      - name: List Installed Dependencies
+        run: composer show -D
+
+      - name: Start the runner's PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "alter user postgres password 'postgres'"
+          sudo -u postgres createdb laravel_postgres_test
+
+      - name: Execute tests
+        run: vendor/bin/pest --ci
+
+  # Laravel's development branch: catches schema builder changes before they are released.
+  # Not required to pass.
+  laravel-next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      DB_PASSWORD: postgres
+    name: P8.4 - Laravel dev-master
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          extensions: pdo, pdo_pgsql, pgsql, mbstring, intl
+          coverage: none
+
+      - name: Install dependencies
+        run: |
+          composer config minimum-stability dev
+          composer config prefer-stable true
+          # dev-master matches open security advisories; this job only runs tests.
+          composer config audit.block-insecure false
+          composer require "laravel/framework:dev-master" "orchestra/testbench:12.x-dev" --dev --no-interaction --no-update
+          composer update --prefer-dist --no-interaction
+
+      - name: Start the runner's PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "alter user postgres password 'postgres'"
+          sudo -u postgres createdb laravel_postgres_test
+
+      - name: Execute tests
+        run: vendor/bin/pest --ci

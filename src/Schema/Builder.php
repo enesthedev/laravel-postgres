@@ -9,10 +9,13 @@ class Builder extends PostgresBuilder
 {
     /**
      * @param  string  $table
-     * @return Blueprint
+     * @return \Illuminate\Database\Schema\Blueprint
      */
     protected function createBlueprint($table, ?Closure $callback = null)
     {
-        return new Blueprint($table, $callback);
+        // A resolver set through Schema::blueprintResolver() keeps precedence.
+        return isset($this->resolver)
+            ? parent::createBlueprint($table, $callback)
+            : new Blueprint($this->connection, $table, $callback);
     }
 }
